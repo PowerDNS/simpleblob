@@ -60,20 +60,17 @@ type Options struct {
 	SecretKey    string `yaml:"secret_key"`
 	SessionToken string `yaml:"session_token"`
 
-	// Path to the file containing the access key
-	// as an alternative to AccessKey, SecretKey and SessionToken,
+	// Path to the file containing the access key as an alternative to AccessKey
 	// e.g. /etc/s3-secrets/access-key.
 	AccessKeyFile string `yaml:"access_key_file"`
 
-	// Path to the file containing the secret key
-	// as an alternative to AccessKey, SecretKey and SessionToken,
+	// Path to the file containing the secret key as an alternative to SecretKey
 	// e.g. /etc/s3-secrets/secret-key.
 	SecretKeyFile string `yaml:"secret_key_file"`
 
-	// Optional path to the file containing the session token
-	// as an alternative to AccessKey, SecretKey and SessionToken,
-	// e.g. /etc/s3-secrets/session-token.
-	// An empty file is supported.
+	// Optional path to the file containing the session token as an alternative
+	// to SessionToken, e.g. /etc/s3-secrets/session-token. An empty file is
+	// supported.
 	SessionTokenFile string `yaml:"session_token_file"`
 
 	// Time between each secrets retrieval.
@@ -81,6 +78,14 @@ type Options struct {
 	// It defaults to DefaultSecretsRefreshInterval,
 	// which is currently 15s.
 	SecretsRefreshInterval time.Duration `yaml:"secrets_refresh_interval"`
+
+	// AWSCredentialsFilename is the path to the AWS CLI configuration files.
+	// When unset but with a profile configured, even if that's an explicit
+	// "default", this defaults to reading from
+	AWSCredentialsFilename string `yaml:"aws_credentials_filename"`
+	// AWSCredentialsProfile is the profile to use (defaults to looking at
+	// AWS_PROFILE env var, falling back to "default" if that's empty too).
+	AWSCredentialsProfile string `yaml:"aws_credentials_profile"`
 
 	// Region defaults to "us-east-1", which also works for Minio
 	Region string `yaml:"region"`
@@ -181,18 +186,18 @@ type Options struct {
 }
 
 func (o Options) Check() error {
-	hasSecretsCreds := len(o.AccessKeyFile)+len(o.SecretKeyFile)+len(o.SessionTokenFile) != 0 || o.SecretsRefreshInterval != 0
-	hasStaticCreds := len(o.AccessKey)+len(o.SecretKey)+len(o.SessionToken) != 0
-	if !hasSecretsCreds && !hasStaticCreds {
-		return fmt.Errorf("s3 storage.options: credentials are required, fill either (access_key and secret_key) or (access_key_filename and secret_key_filename)")
+	hasAccessKey := o.AccessKey != "" || o.AccessKeyFile != ""
+	hasSecretKey := o.SecretKey != "" || o.SecretKeyFile != ""
+	hasAWSCreds := o.AWSCredentialsFilename != "" || o.AWSCredentialsProfile != ""
+	if (!hasAccessKey || !hasSecretKey) && !hasAWSCreds {
+		return fmt.Errorf("s3 storage.options: credentials are required, either (access_key[_file] and secret_key[_file]) or (aws_credentials_filename and/or aws_credentials_profile)")
 	}
-	if hasSecretsCreds {
-		if hasStaticCreds {
-			return fmt.Errorf("s3 storage.options: both static and file-based credentials cannot be used at the same time")
-		}
-		if n := o.SecretsRefreshInterval; n != 0 && n < time.Second {
-			return fmt.Errorf("s3 storage.options: field secrets_refresh_interval must be at least 1s")
-		}
+	if hasAWSCreds && hasAccessKey {
+		return fmt.Errorf("s3 storage.options: AWS CLI credentials can't be used simultaneously with static or file-based credentials")
+	}
+
+	if n := o.SecretsRefreshInterval; n != 0 && n < time.Second {
+		return fmt.Errorf("s3 storage.options: field secrets_refresh_interval must be at least 1s")
 	}
 	if o.Bucket == "" {
 		return fmt.Errorf("s3 storage.options: bucket is required")
@@ -527,18 +532,25 @@ func New(ctx context.Context, opt Options) (*Backend, error) {
 		return nil, fmt.Errorf("unsupported scheme for S3: %q, use http or https", u.Scheme)
 	}
 
-	creds := credentials.NewStaticV4(opt.AccessKey, opt.SecretKey, opt.SessionToken)
-	if opt.AccessKeyFile != "" {
-		// At this point, `(Options).Check` has made sure we have file-based credentials only.
+	var creds *credentials.Credentials
+	switch {
+	case opt.AWSCredentialsFilename != "" || opt.AWSCredentialsProfile != "":
+		creds = credentials.NewFileAWSCredentials(opt.AWSCredentialsFilename, opt.AWSCredentialsProfile)
+	case opt.AccessKeyFile != "" || opt.SecretKeyFile != "" || opt.SessionTokenFile != "":
 		if opt.SecretsRefreshInterval == 0 {
 			opt.SecretsRefreshInterval = DefaultSecretsRefreshInterval
 		}
 		creds = credentials.New(&FileSecretsCredentials{
+			AccessKey:        opt.AccessKey,
 			AccessKeyFile:    opt.AccessKeyFile,
+			SecretKey:        opt.SecretKey,
 			SecretKeyFile:    opt.SecretKeyFile,
+			SessionToken:     opt.SessionToken,
 			SessionTokenFile: opt.SessionTokenFile,
 			RefreshInterval:  opt.SecretsRefreshInterval,
 		})
+	default:
+		creds = credentials.NewStaticV4(opt.AccessKey, opt.SecretKey, opt.SessionToken)
 	}
 
 	cfg := &minio.Options{
