@@ -81,7 +81,9 @@ type Options struct {
 
 	// AWSCredentialsFilename is the path to the AWS CLI configuration files.
 	// When unset but with a profile configured, even if that's an explicit
-	// "default", this defaults to reading from
+	// "default", this defaults to reading from the default AWS configuration
+	// file locations. See
+	// https://pkg.go.dev/github.com/minio/minio-go/v7/pkg/credentials#FileAWSCredentials
 	AWSCredentialsFilename string `yaml:"aws_credentials_filename"`
 	// AWSCredentialsProfile is the profile to use (defaults to looking at
 	// AWS_PROFILE env var, falling back to "default" if that's empty too).
