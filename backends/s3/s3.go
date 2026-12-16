@@ -79,12 +79,12 @@ type Options struct {
 	// which is currently 15s.
 	SecretsRefreshInterval time.Duration `yaml:"secrets_refresh_interval"`
 
-	// AWSCredentialsFilename is the path to the AWS CLI configuration files.
+	// AWSCredentialsFile is the path to the AWS CLI configuration file to use.
 	// When unset but with a profile configured, even if that's an explicit
 	// "default", this defaults to reading from the default AWS configuration
 	// file locations. See
 	// https://pkg.go.dev/github.com/minio/minio-go/v7/pkg/credentials#FileAWSCredentials
-	AWSCredentialsFilename string `yaml:"aws_credentials_filename"`
+	AWSCredentialsFile string `yaml:"aws_credentials_file"`
 	// AWSCredentialsProfile is the profile to use (defaults to looking at
 	// AWS_PROFILE env var, falling back to "default" if that's empty too).
 	AWSCredentialsProfile string `yaml:"aws_credentials_profile"`
@@ -190,7 +190,7 @@ type Options struct {
 func (o Options) Check() error {
 	hasAccessKey := o.AccessKey != "" || o.AccessKeyFile != ""
 	hasSecretKey := o.SecretKey != "" || o.SecretKeyFile != ""
-	hasAWSCreds := o.AWSCredentialsFilename != "" || o.AWSCredentialsProfile != ""
+	hasAWSCreds := o.AWSCredentialsFile != "" || o.AWSCredentialsProfile != ""
 	if (!hasAccessKey || !hasSecretKey) && !hasAWSCreds {
 		return fmt.Errorf("s3 storage.options: credentials are required, either (access_key[_file] and secret_key[_file]) or (aws_credentials_filename and/or aws_credentials_profile)")
 	}
@@ -536,8 +536,8 @@ func New(ctx context.Context, opt Options) (*Backend, error) {
 
 	var creds *credentials.Credentials
 	switch {
-	case opt.AWSCredentialsFilename != "" || opt.AWSCredentialsProfile != "":
-		creds = credentials.NewFileAWSCredentials(opt.AWSCredentialsFilename, opt.AWSCredentialsProfile)
+	case opt.AWSCredentialsFile != "" || opt.AWSCredentialsProfile != "":
+		creds = credentials.NewFileAWSCredentials(opt.AWSCredentialsFile, opt.AWSCredentialsProfile)
 	case opt.AccessKeyFile != "" || opt.SecretKeyFile != "" || opt.SessionTokenFile != "":
 		if opt.SecretsRefreshInterval == 0 {
 			opt.SecretsRefreshInterval = DefaultSecretsRefreshInterval
