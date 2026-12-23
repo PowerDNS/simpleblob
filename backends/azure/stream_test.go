@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/PowerDNS/simpleblob"
 	"github.com/stretchr/testify/assert"
 )
 
@@ -62,7 +63,7 @@ func TestStreamWriter(t *testing.T) {
 	b := getBackend(ctx, t)
 
 	// Test streaming writer
-	writer, err := b.NewWriter(ctx, "test-stream-write")
+	writer, err := simpleblob.NewWriter(ctx, b, "test-stream-write")
 	assert.NoError(t, err)
 
 	testData := []byte("test data for streaming writer")
@@ -91,7 +92,7 @@ func TestStreamWriter(t *testing.T) {
 	// Test with update marker
 	b.opt.UseUpdateMarker = true
 
-	writer, err = b.NewWriter(ctx, "test-stream-marker")
+	writer, err = simpleblob.NewWriter(ctx, b, "test-stream-marker")
 	assert.NoError(t, err)
 
 	testData = []byte("test data with marker")
@@ -124,7 +125,7 @@ func TestStreamLargeData(t *testing.T) {
 	}
 
 	// Test writing large data
-	writer, err := b.NewWriter(ctx, "large-test")
+	writer, err := simpleblob.NewWriter(ctx, b, "large-test")
 	assert.NoError(t, err)
 
 	n, err := writer.Write(largeData)
@@ -144,7 +145,7 @@ func TestStreamLargeData(t *testing.T) {
 	assert.Equal(t, largeData, readData)
 
 	// Test writing in chunks
-	writer, err = b.NewWriter(ctx, "chunk-test")
+	writer, err = simpleblob.NewWriter(ctx, b, "chunk-test")
 	assert.NoError(t, err)
 
 	chunkSize := 64 * 1024
@@ -173,7 +174,7 @@ func TestStreamMultipleWrites(t *testing.T) {
 	b := getBackend(ctx, t)
 
 	// Test multiple writes
-	writer, err := b.NewWriter(ctx, "multi-write")
+	writer, err := simpleblob.NewWriter(ctx, b, "multi-write")
 	assert.NoError(t, err)
 
 	buffer := bytes.NewBuffer(nil)
