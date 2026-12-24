@@ -6,7 +6,7 @@ import (
 	"io"
 	"io/fs"
 
-	"golang.org/x/sync/errgroup"
+	"github.com/PowerDNS/simpleblob/internal/ioshim"
 )
 
 // A StreamReader is an Interface providing an optimized way to create an io.ReadCloser.
@@ -26,11 +26,7 @@ type StreamWriter interface {
 }
 
 // A StorerFrom is a storage that allows storing data coming from a reader.
-type StorerFrom interface {
-	Interface
-	// StoreFrom saves data in the reader to the storage, under the given name.
-	StoreFrom(ctx context.Context, name string, r io.Reader) error
-}
+type StorerFrom = ioshim.StorerFrom
 
 // NewReader allows reading a named blob from st.
 // It returns an optimized io.ReadCloser if available, else a basic buffered implementation.
@@ -85,7 +81,7 @@ func NewWriter(ctx context.Context, st Interface, name string) (io.WriteCloser, 
 		return sst.NewWriter(ctx, name)
 	}
 	if sst, ok := st.(StorerFrom); ok {
-		return wrapStorerFrom(sst, name), nil
+		return ioshim.WrapStorerFrom(sst, name), nil
 	}
 	return &fallbackWriter{
 		st:   st,
@@ -104,48 +100,4 @@ func StoreFrom(ctx context.Context, st Interface, name string, r io.Reader) erro
 		return err
 	}
 	return st.Store(ctx, name, b)
-}
-
-// storerFromWriter wraps a storage that implements [StorerFrom] to return a [io.Writer].
-type storerFromWriter struct {
-	st     StorerFrom
-	pw     *io.PipeWriter
-	g      *errgroup.Group
-	closed bool
-}
-
-// Write provides p to the wrapped storage.
-func (w *storerFromWriter) Write(p []byte) (int, error) {
-	if w.closed {
-		return 0, ErrClosed
-	}
-	n, err := w.pw.Write(p)
-	if err == io.ErrClosedPipe {
-		err = ErrClosed
-	} else if err != nil {
-		_ = w.pw.CloseWithError(err)
-	}
-	return n, err
-}
-
-// Close makes the wrapped [StorerFrom]
-func (w *storerFromWriter) Close() error {
-	if w.closed {
-		return ErrClosed
-	}
-	w.closed = true
-	_ = w.pw.CloseWithError(nil)
-	return w.g.Wait()
-}
-
-// wrapStorerFrom turns a storage that implements [StorerFrom] into a [io.WriteCloser].
-func wrapStorerFrom(sf StorerFrom, name string) io.WriteCloser {
-	var g errgroup.Group
-	pr, pw := io.Pipe()
-	g.Go(func() error {
-		err := sf.StoreFrom(context.Background(), name, pr)
-		_ = pr.CloseWithError(err)
-		return err
-	})
-	return &storerFromWriter{st: sf, g: &g, pw: pw}
 }

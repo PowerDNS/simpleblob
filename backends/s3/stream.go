@@ -4,6 +4,7 @@ import (
 	"context"
 	"io"
 
+	"github.com/PowerDNS/simpleblob/internal/ioshim"
 	"github.com/minio/minio-go/v7"
 )
 
@@ -53,4 +54,13 @@ func (r *readWrapper) Close() (err error) {
 	}
 	r.cancel()
 	return err
+}
+
+// NewWriter satisfies StreamWriter and provides a write streaming interface to
+// a blob located on an S3 server.
+//
+// Deprecated: this is for backwards compatibility.
+// [(*Backend).NewWriter] should never be called explicitly, but [simpleblob.NewWriter] should.
+func (b *Backend) NewWriter(ctx context.Context, name string) (io.WriteCloser, error) {
+	return ioshim.WrapStorerFrom(b, name), nil
 }
