@@ -14,6 +14,7 @@ import (
 	"github.com/testcontainers/testcontainers-go"
 	testcontainersminio "github.com/testcontainers/testcontainers-go/modules/minio"
 
+	"github.com/PowerDNS/simpleblob"
 	"github.com/PowerDNS/simpleblob/tester"
 )
 
@@ -245,7 +246,7 @@ func TestClientTimeout(t *testing.T) {
 	t.Run("stream write", func(t *testing.T) {
 		b.opt.ClientTimeout = time.Millisecond
 		ctx := t.Context()
-		w, err := b.NewWriter(ctx, "failOnWriteTest")
+		w, err := simpleblob.NewWriter(ctx, b, "failOnWriteTest")
 		require.NoError(t, err)
 		time.Sleep(5 * time.Millisecond)
 		_, err = w.Write([]byte("123"))

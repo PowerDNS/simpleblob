@@ -97,7 +97,8 @@ func DoBackendTests(t *testing.T, b simpleblob.Interface) {
 	assert.NoError(t, err)
 	assert.NotContains(t, ls.Names(), "fizz")
 	assert.Equal(t, ls.Names(), []string{"bar-1", "bar-2", "foo-1"})
-	assert.NoError(t, w.Close()) // Normal close
+	assert.NoError(t, w.Close())                       // Normal close
+	assert.ErrorIs(t, w.Close(), simpleblob.ErrClosed) // Double close
 	assert.EqualValues(t, len(buzz), n)
 	data, err = b.Load(ctx, "fizz")
 	assert.NoError(t, err)
@@ -106,7 +107,7 @@ func DoBackendTests(t *testing.T, b simpleblob.Interface) {
 	assert.NoError(t, err)
 	assert.Contains(t, ls.Names(), "fizz")
 	_, err = w.Write(buzz) // Cannot write after close
-	assert.Error(t, err)
+	assert.ErrorIs(t, err, simpleblob.ErrClosed)
 
 	// Load non-existing
 	_, err = b.Load(ctx, "does-not-exist")

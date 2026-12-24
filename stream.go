@@ -5,6 +5,8 @@ import (
 	"context"
 	"io"
 	"io/fs"
+
+	"github.com/PowerDNS/simpleblob/internal/ioshim"
 )
 
 // A StreamReader is an Interface providing an optimized way to create an io.ReadCloser.
@@ -22,6 +24,9 @@ type StreamWriter interface {
 	// to named blob in the underlying backend.
 	NewWriter(ctx context.Context, name string) (io.WriteCloser, error)
 }
+
+// A StorerFrom is a storage that allows storing data coming from a reader.
+type StorerFrom = ioshim.StorerFrom
 
 // NewReader allows reading a named blob from st.
 // It returns an optimized io.ReadCloser if available, else a basic buffered implementation.
@@ -75,9 +80,24 @@ func NewWriter(ctx context.Context, st Interface, name string) (io.WriteCloser, 
 	if sst, ok := st.(StreamWriter); ok {
 		return sst.NewWriter(ctx, name)
 	}
+	if sst, ok := st.(StorerFrom); ok {
+		return ioshim.WrapStorerFrom(sst, name), nil
+	}
 	return &fallbackWriter{
 		st:   st,
 		ctx:  ctx,
 		name: name,
 	}, nil
+}
+
+// StoreFrom saves data in r into st, under the given name.
+func StoreFrom(ctx context.Context, st Interface, name string, r io.Reader) error {
+	if st, ok := st.(StorerFrom); ok {
+		return st.StoreFrom(ctx, name, r)
+	}
+	b, err := io.ReadAll(r)
+	if err != nil {
+		return err
+	}
+	return st.Store(ctx, name, b)
 }
